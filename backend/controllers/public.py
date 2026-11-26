@@ -20,7 +20,7 @@ from schemas.report import ReportResponse
 from schemas.user import UserStore, UserResponse
 from utils.dependency import  get_db
 from models.report import Report
-from utils.files import get_absolute_static_path, save_image_file
+from utils.files import file_to_data_uri, get_absolute_static_path, is_data_uri, save_image_file
 from schemas.missing import MissingResponse
 from models.status_missing import StatusMissingEnum
 from models.user import User
@@ -95,6 +95,8 @@ def store_reports(
         )
 
 def encode_image(path: str) -> str:
+    if is_data_uri(path):
+        return path
     absolute_path = get_absolute_static_path(path)
     if not absolute_path or not os.path.exists(absolute_path):
         return None
@@ -203,6 +205,11 @@ def storeMissing (
         relative_photo_event_path = save_image_file(event_photo, f"evento_{name}", last_name, disappearance_date, "missing")
         saved_event_photo_path = os.path.join(relative_photo_event_path)
 
+        # Guardar los bytes en la BD (columna Text). Si falla la lectura,
+        # se conserva el comportamiento anterior de guardar solo la ruta.
+        photo_value = file_to_data_uri(saved_photo_path) or relative_photo_path
+        event_photo_value = file_to_data_uri(saved_event_photo_path) or relative_photo_event_path
+
         new_missing = Missing(
             name=name,
             last_name=last_name,
@@ -213,11 +220,11 @@ def storeMissing (
             disappearance_date=disappearance_date,
             place_of_disappearance=place_of_disappearance,
             status_missing=StatusMissingEnum.pending,
-            photo=relative_photo_path,
+            photo=photo_value,
             characteristics=characteristics,
             reporter_name=reporter_name,
             reporter_phone=reporter_phone,
-            event_photo=relative_photo_event_path,
+            event_photo=event_photo_value,
         )
         db.add(new_missing)
         db.commit()

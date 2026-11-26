@@ -1,6 +1,34 @@
 from fastapi import UploadFile, HTTPException
+import base64
+import mimetypes
 import os
 import shutil
+
+def is_data_uri(value) -> bool:
+    return isinstance(value, str) and value.startswith("data:")
+
+
+def data_uri_to_base64(value: str) -> str:
+    if is_data_uri(value):
+        return value.split(",", 1)[1]
+    return value or ""
+
+
+def file_to_data_uri(path: str | None) -> str:
+    """Convierte un archivo local en data URI para guardarlo en la BD.
+
+    La columna 'photo' ya es Text, así que no hace falta migrar el esquema.
+    Las imágenes dejan de depender del filesystem del contenedor.
+    """
+    absolute_path = get_absolute_static_path(path)
+    if not absolute_path or not os.path.exists(absolute_path):
+        return ""
+    mime_type, _ = mimetypes.guess_type(absolute_path)
+    if not mime_type:
+        mime_type = "application/octet-stream"
+    with open(absolute_path, "rb") as f:
+        return f"data:{mime_type};base64," + base64.b64encode(f.read()).decode("utf-8")
+
 
 def get_absolute_static_path(relative_path: str | None) -> str:
     """Resuelve una ruta guardada en BD contra el directorio del backend.

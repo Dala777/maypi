@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
-from config.database import Base, engine
+from sqlalchemy import or_
+from config.database import Base, engine, SessionLocal
 from fastapi_pagination import add_pagination
 #ROUTES
 from controllers.user import router as user_router
@@ -40,6 +41,7 @@ from models.report import Report
 from models.report_has_files import ReportHasFiles
 #SEEDERS
 from seeders.seed import seed
+from utils.files import file_to_data_uri
 import os
 
 debug = os.getenv("DEBUG", "False").lower() == "true"
@@ -56,12 +58,49 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+def migrate_missing_photos_to_db():
+    """Pasa las fotos de rutas locales a data URI guardada en la BD.
+
+    Los registros antiguos tienen 'static/missing/archivo.png' en 'photo' y
+    'event_photo'. Al arrancar, esos archivos (ya versionados) se leen y se
+    guardan como data URI en la propia columna Text, de modo que la imagen ya
+    no dependa del filesystem del contenedor. Los registros migrados no se
+    vuelven a procesar porque ya no coinciden con LIKE 'static/%'.
+    """
+    db = SessionLocal()
+    try:
+        rows = db.query(Missing).filter(
+            or_(
+                Missing.photo.like("static/%"),
+                Missing.event_photo.like("static/%"),
+            )
+        ).all()
+        for row in rows:
+            photo = file_to_data_uri(row.photo)
+            if photo:
+                row.photo = photo
+            event_photo = file_to_data_uri(row.event_photo)
+            if event_photo:
+                row.event_photo = event_photo
+        if rows:
+            db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"No se pudieron migrar las fotos de desaparecidos: {e}")
+    finally:
+        db.close()
+
+
 # CREATE TABLES
 if debug:
     Base.metadata.drop_all(bind=engine)
 Base.metadata.create_all(bind=engine)
 # SEEDING
 seed()
+# Migración única de fotos antiguas a la BD
+migrate_missing_photos_to_db()
 #ROUTES
 app.include_router(user_router, prefix="/api/v1", tags=["users"])
 app.include_router(auth_router, prefix="/api/v1", tags=["auth"])

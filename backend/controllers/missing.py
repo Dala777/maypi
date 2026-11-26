@@ -12,7 +12,7 @@ from models.missing import Missing
 from models.status_missing import StatusMissingEnum
 from schemas.missing import MissingResponse
 from utils.dependency import  get_db
-from utils.files import save_image_file
+from utils.files import data_uri_to_base64, file_to_data_uri, get_absolute_static_path, is_data_uri, save_image_file
 from utils.security import get_current_user
 
 router = APIRouter()
@@ -202,18 +202,18 @@ def update(
             new_photo_path = os.path.join(new_relative_photo_path)
 
             old_photo_path = os.path.join(current_missing.photo)
-            if os.path.exists(old_photo_path) and old_photo_path != new_photo_path:
+            if not is_data_uri(old_photo_path) and os.path.exists(old_photo_path) and old_photo_path != new_photo_path:
                 os.remove(old_photo_path)
-            current_missing.photo = new_photo_path
+            current_missing.photo = file_to_data_uri(new_photo_path) or new_photo_path
 
         if event_photo:
-            new_relative_event_photo_path = save_image_file(photo, f"evento_{name}", last_name, disappearance_date, "missing")
+            new_relative_event_photo_path = save_image_file(event_photo, f"evento_{name}", last_name, disappearance_date, "missing")
             new_event_photo_path = os.path.join(new_relative_event_photo_path)
 
             old_event_photo_path = os.path.join(current_missing.event_photo)
-            if os.path.exists(old_event_photo_path) and old_event_photo_path != new_photo_path:
+            if not is_data_uri(old_event_photo_path) and os.path.exists(old_event_photo_path) and old_event_photo_path != new_event_photo_path:
                 os.remove(old_event_photo_path)
-            current_missing.event_photo = new_event_photo_path
+            current_missing.event_photo = file_to_data_uri(new_event_photo_path) or new_event_photo_path
 
         #UPDATE OTHER FIELDS
         current_missing.user_id = user_id
@@ -269,10 +269,10 @@ def destroy(
         db.delete(missing)
         db.commit()
         photo_path = os.path.join(missing.photo)
-        if os.path.exists(photo_path):
+        if not is_data_uri(photo_path) and os.path.exists(photo_path):
             os.remove(photo_path)
         event_photo_path = os.path.join(missing.event_photo)
-        if os.path.exists(event_photo_path):
+        if not is_data_uri(event_photo_path) and os.path.exists(event_photo_path):
             os.remove(event_photo_path)
         return {
             "message": "Se ha eliminado la solicitud de desaparecido correctamente"
@@ -332,20 +332,30 @@ def show_images(id: int, db: Session = Depends(get_db)):
                 detail="No existe el caso de desaparición"
             )
 
-        photo_path = os.path.join(missing.photo)
-        event_photo_path = os.path.join(missing.event_photo)
+        photo_path = get_absolute_static_path(missing.photo)
+        event_photo_path = get_absolute_static_path(missing.event_photo)
 
-        if not os.path.exists(photo_path) or not os.path.exists(event_photo_path):
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Una o ambas fotos no existen"
-            )
+        if is_data_uri(missing.photo):
+            photo_base64 = data_uri_to_base64(missing.photo)
+        else:
+            if not os.path.exists(photo_path):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Una o ambas fotos no existen"
+                )
+            with open(photo_path, "rb") as f:
+                photo_base64 = base64.b64encode(f.read()).decode("utf-8")
 
-        with open(photo_path, "rb") as f:
-            photo_base64 = base64.b64encode(f.read()).decode("utf-8")
-
-        with open(event_photo_path, "rb") as f:
-            event_photo_base64 = base64.b64encode(f.read()).decode("utf-8")
+        if is_data_uri(missing.event_photo):
+            event_photo_base64 = data_uri_to_base64(missing.event_photo)
+        else:
+            if not os.path.exists(event_photo_path):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Una o ambas fotos no existen"
+                )
+            with open(event_photo_path, "rb") as f:
+                event_photo_base64 = base64.b64encode(f.read()).decode("utf-8")
 
         return JSONResponse({
             "photo": photo_base64,
