@@ -20,7 +20,7 @@ from schemas.report import ReportResponse
 from schemas.user import UserStore, UserResponse
 from utils.dependency import  get_db
 from models.report import Report
-from utils.files import save_image_file
+from utils.files import get_absolute_static_path, save_image_file
 from schemas.missing import MissingResponse
 from models.status_missing import StatusMissingEnum
 from models.user import User
@@ -95,10 +95,11 @@ def store_reports(
         )
 
 def encode_image(path: str) -> str:
-    if not os.path.exists(path):
+    absolute_path = get_absolute_static_path(path)
+    if not absolute_path or not os.path.exists(absolute_path):
         return None
-    mime_type, _ = mimetypes.guess_type(path)
-    with open(path, "rb") as f:
+    mime_type, _ = mimetypes.guess_type(absolute_path)
+    with open(absolute_path, "rb") as f:
         return f"data:{mime_type};base64," + base64.b64encode(f.read()).decode("utf-8")
 
 @router.get(
@@ -123,19 +124,21 @@ def listMissing (
                         Missing.last_name.like(f'%{search}%'),
                         Missing.reporter_phone.like(f'%{search}%'),
                     ),
-                    Missing.status_missing == "progress"
+                    Missing.status_missing == StatusMissingEnum.progress
                 )
             )
         else:
             query = query.filter(
                 and_(
-                    Missing.status_missing == "progress"
+                    Missing.status_missing == StatusMissingEnum.progress
                 )
             )
-        response = paginate(query,params)
+        # Orden estable: sin ORDER BY la misma fila puede cambiar de página
+        # después de un UPDATE (por ejemplo, al pasar a "progress" en admin).
+        response = paginate(query.order_by(Missing.id.desc()), params)
         result = []
         for missing in response.items:
-            photo_path = os.path.join(missing.photo)
+            photo_path = missing.photo
 
             result.append({
                 "id": missing.id,

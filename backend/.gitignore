@@ -12,9 +12,8 @@ __pycache__/
 static/avatars/*.png
 static/avatars/*.jpg
 static/avatars/*.jpeg
-static/missing/*.png
-static/missing/*.jpg
-static/missing/*.jpeg
+# Las imágenes de desaparecidos se versionan: Render construye el contenedor
+# desde Git y necesita estos archivos para devolver la foto en /public/missing.
 static/reports/*.png
 static/reports/*.jpg
 static/reports/*.jpeg

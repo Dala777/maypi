@@ -5,7 +5,7 @@ import { MatIconModule } from "@angular/material/icon"
 import { MatDialog, MatDialogModule } from "@angular/material/dialog"
 import { RouterLink } from "@angular/router"
 import { PublicService } from "./services/public.service" // ← Quité el type
-import { BehaviorSubject, combineLatest, debounceTime, distinctUntilChanged, switchMap, tap } from "rxjs"
+import { BehaviorSubject, EMPTY, combineLatest, catchError, debounceTime, distinctUntilChanged, switchMap, tap } from "rxjs"
 import { FormControl, FormGroup, FormsModule, ReactiveFormsModule, Validators } from "@angular/forms"
 import type { ContactSupportStore } from "app/modules/dashboard/models/contact-support"
 import { ChatbotComponent } from "app/modules/landing/chatbot/chatbot.component"
@@ -106,13 +106,13 @@ export class LandingHomeComponent implements OnInit {
 
   nextBlock() {
     if (this.hasNextPage) {
-      this.pageNumber$.next(this.pageNumber$.value - 1)
+      this.pageNumber$.next(this.pageNumber$.value + 1)
     }
   }
 
   prevBlock() {
     if (this.hasPreviousPage) {
-      this.pageNumber$.next(this.pageNumber$.value + 1)
+      this.pageNumber$.next(this.pageNumber$.value - 1)
     }
   }
 
@@ -199,6 +199,12 @@ export class LandingHomeComponent implements OnInit {
             console.log(res)
             this.hasNextPage = res.links.next != null
             this.hasPreviousPage = res.links.previous != null
+          }),
+          // Si la API falla (422/500/timeout de Render), conservar la última
+          // lista válida en vez de vaciar el muro.
+          catchError((error) => {
+            console.error(error)
+            return EMPTY
           }),
         ),
     ),
