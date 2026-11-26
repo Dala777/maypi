@@ -123,6 +123,8 @@ export class ReportComponent implements OnInit {
 
     buildMissingStoreFormData(data: MissingStore): FormData {
         const formData = new FormData();
+        const onlyDigits = (value: unknown) =>
+            String(value ?? '').replace(/\D/g, '');
 
         formData.append(
             'birthdate',
@@ -132,17 +134,15 @@ export class ReportComponent implements OnInit {
             'disappearance_date',
             new Date(data.disappearance_date).toISOString().split('T')[0]
         );
-        formData.append('user_id', null);
         formData.append('name', data.name);
         formData.append('last_name', data.last_name);
-        formData.append('age', String(data.age));
+        formData.append('age', onlyDigits(data.age));
         formData.append('gender', data.gender);
         formData.append('description', data.description);
         formData.append('place_of_disappearance', data.place_of_disappearance);
-        formData.append('status_missing', data.status_missing);
         formData.append('characteristics', data.characteristics);
         formData.append('reporter_name', data.reporter_name);
-        formData.append('reporter_phone', data.reporter_phone);
+        formData.append('reporter_phone', onlyDigits(data.reporter_phone));
 
         if (data.photo) {
             formData.append('photo', data.photo);

@@ -1,4 +1,5 @@
 import datetime
+import re
 from typing import Optional
 
 from fastapi import APIRouter, status, Query, Depends, HTTPException, Form, UploadFile, File
@@ -191,7 +192,7 @@ def storeMissing (
         photo: UploadFile = File(...),
         characteristics: str = Form(...),
         reporter_name: str = Form(...),
-        reporter_phone: int = Form(...),
+        reporter_phone: str = Form(...),
         event_photo: UploadFile = File(...),
         db: Session = Depends(get_db),
 ):
@@ -210,6 +211,10 @@ def storeMissing (
         photo_value = file_to_data_uri(saved_photo_path) or relative_photo_path
         event_photo_value = file_to_data_uri(saved_event_photo_path) or relative_photo_event_path
 
+        # Aceptar teléfonos con formato (+591, espacios, guiones), como los
+        # envía el input type="tel" del formulario web.
+        phone_digits = re.sub(r"\D", "", reporter_phone) or "0"
+
         new_missing = Missing(
             name=name,
             last_name=last_name,
@@ -223,7 +228,7 @@ def storeMissing (
             photo=photo_value,
             characteristics=characteristics,
             reporter_name=reporter_name,
-            reporter_phone=reporter_phone,
+            reporter_phone=int(phone_digits),
             event_photo=event_photo_value,
         )
         db.add(new_missing)
